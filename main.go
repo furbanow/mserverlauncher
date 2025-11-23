@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
+	"io/ioutil"
 	"mserverlauncher/app"
 	"mserverlauncher/app/color"
 	"os"
@@ -22,10 +24,6 @@ func main() {
 	if err != nil {
 		fmt.Println(err)
 		return
-	}
-
-	if config.RootPath == "" {
-		panic("root_path is not defined in config.json")
 	}
 
 	printServers(app.LoadServers(config))
@@ -99,12 +97,51 @@ mainloop:
 
 		case "q", "quit", "Q", "QUIT", "exit", "stop":
 			break mainloop
+		case "upgrade":
+			if len(parts) < 2 {
+				fmt.Printf("'%s' n'est pas une commande valide, il faut donner un numero de serveur aussi (par exemple 1 ou 2 etc ...)\n", text)
+				break
+			}
+
+			upgradeServer(parts[1], config)
+
 		case "":
 		default:
 			fmt.Printf("'%s' n'est pas une command valide, tape 'help' pour plus d'information\n", text)
 		}
 
 	}
+}
+
+func upgradeServer(id string, config app.Config) {
+	server, err := app.LoadServer(id, config)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	versions := app.LoadVersions(config)
+	if len(versions) == 0 {
+		fmt.Printf("Error: Can not find any .jar files in the versions folders, please download minecraft.server.jar and put it under the root_path/versions/ folder")
+		return
+	}
+
+	server.Version = promptChoice("Choisissez la version du serveur:\n", versions...)
+
+	input, err := ioutil.ReadFile(path.Join(app.VersionsPath, server.Version))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	dest := path.Join(server.Path, "server.jar")
+	err = ioutil.WriteFile(dest, input, 0644)
+	if err != nil {
+		return
+	}
+
+	app.SaveServerConfig(*server)
+
 }
 
 func startServer(parts []string, text string, config app.Config) {
@@ -155,7 +192,7 @@ func newServer(config app.Config) {
 	}
 
 	srvInfo := app.Server{
-		Path:       path.Join(config.RootPath, config.ServersPath, sname),
+		Path:       path.Join(app.ServersPath, sname),
 		Version:    promptChoice("Choisissez la version du serveur:\n", versions...),
 		Properties: app.ParseServerPropertiesString(app.DefaultServerPropertiesContent),
 	}
@@ -225,6 +262,7 @@ func printHelp() {
 	fmt.Println(color.Green + "    props X                " + color.Reset + ": affiche les propriétés du server X (par example: props 1)")
 	fmt.Println(color.Green + "    edit  X                " + color.Reset + ": edite la configuration du serveur (par example: edit 1)")
 	fmt.Println(color.Green + "    new                    " + color.Reset + ": créee un nouveau server")
+	fmt.Println(color.Green + "    upgrade                " + color.Reset + ": upgrade la version du serveur (par example: upgrade 1)")
 	fmt.Println(color.Green + "    quit (ou stop ou exit) " + color.Reset + ": quitte minecraft s/stoperver launcher")
 	fmt.Println()
 }
@@ -241,13 +279,13 @@ func readMainCommand() {
 
 func printServers(servers []*app.Server) {
 
-	const format string = "│%10s │ %30s │ %15s │ %10s │ %10s │ %10s │ %10s │\n"
+	const format string = "│%10s │ %30s │ %15s │ %30s │ %10s │ %10s │ %10s │ %10s\n"
 	//tWidth := 89
-	tWidth := len(fmt.Sprintf(format, "", "", "", "", "", "", "")) - 17
+	tWidth := len(fmt.Sprintf(format, "", "", "", "", "", "", "", "")) - 17
 
 	fmt.Printf("Liste des serveurs disponibles:\n")
 	fmt.Printf("┎%s┒\n", strings.Repeat("─", tWidth-2))
-	fmt.Printf(color.Blue+format+color.Reset, "Numéro", "Nom", "Monde", "Seed", "Port", "Gamemode", "Difficulté")
+	fmt.Printf(color.Blue+format+color.Reset, "Numéro", "Nom", "Monde", "Seed", "Port", "Gamemode", "Difficulté", "Version")
 	fmt.Printf("├%s┤\n", strings.Repeat("─", tWidth-2))
 	for i, s := range servers {
 		_, err := os.ReadFile(path.Join(s.Path, "server.properties"))
@@ -259,10 +297,37 @@ func printServers(servers []*app.Server) {
 				s.Properties["level-seed"],
 				s.Properties["server-port"],
 				s.GameMode(),
-				s.Difficulty())
+				s.Difficulty(),
+				app.LoadServerConfig(path.Join(s.Path, "mserverlauncher.json")).ServerJarFile,
+			)
 		}
 	}
 	fmt.Printf("┖%s┚\n", strings.Repeat("─", tWidth-2))
 	fmt.Println()
 
+}
+
+func copy(src, dst string) (int64, error) {
+	sourceFileStat, err := os.Stat(src)
+	if err != nil {
+		return 0, err
+	}
+
+	if !sourceFileStat.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s is not a regular file", src)
+	}
+
+	source, err := os.Open(src)
+	if err != nil {
+		return 0, err
+	}
+	defer source.Close()
+
+	destination, err := os.Create(dst)
+	if err != nil {
+		return 0, err
+	}
+	defer destination.Close()
+	nBytes, err := io.Copy(destination, source)
+	return nBytes, err
 }

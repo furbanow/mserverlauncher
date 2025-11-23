@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/ioutil"
@@ -16,6 +17,10 @@ type Server struct {
 	Path       string
 	Version    string
 	Properties map[string]string
+}
+
+type ServerConfig struct {
+	ServerJarFile string `json:"server_jar_file"`
 }
 
 func (s Server) SetPort(port int) {
@@ -100,15 +105,13 @@ func LoadServers(config Config) []*Server {
 
 	var servers []*Server
 
-	serversPath := path.Join(config.RootPath, config.ServersPath)
-
-	os.Chdir(config.RootPath)
-	direntries, _ := os.ReadDir(config.ServersPath)
+	os.Chdir(appDataPath)
+	direntries, _ := os.ReadDir(ServersPath)
 	for _, d := range direntries {
 		if !d.IsDir() {
 			continue
 		}
-		srvPropsPath := path.Join(serversPath, d.Name(), "server.properties")
+		srvPropsPath := path.Join(ServersPath, d.Name(), "server.properties")
 		props, err := ParseServerPropertiesFile(srvPropsPath)
 		if err != nil {
 			fmt.Println(err)
@@ -116,8 +119,9 @@ func LoadServers(config Config) []*Server {
 		}
 
 		servers = append(servers, &Server{
-			Path:       path.Join(serversPath, d.Name()),
+			Path:       path.Join(ServersPath, d.Name()),
 			Properties: props,
+			//Version: ,
 		})
 
 	}
@@ -173,7 +177,7 @@ func CreateServer(config Config, server Server) error {
 	}
 
 	fmt.Printf("Creation du nouveau serveur %s version: %s, port : %d ...\n", server.Name(), server.Version, server.Port())
-	if err := os.Chdir(config.RootPath); err != nil {
+	if err := os.Chdir(appDataPath); err != nil {
 		return err
 	}
 
@@ -181,7 +185,7 @@ func CreateServer(config Config, server Server) error {
 		return err
 	}
 
-	input, err := ioutil.ReadFile(path.Join(config.RootPath, config.VersionsPath, server.Version))
+	input, err := ioutil.ReadFile(path.Join(VersionsPath, server.Version))
 	if err != nil {
 		fmt.Println(err)
 		return err
@@ -205,7 +209,38 @@ func CreateServer(config Config, server Server) error {
 		return err
 	}
 
-	//TODO find server.jar path and parse version in load
+	if err := SaveServerConfig(server); err != nil {
+		return err
+	}
 
 	return nil
+}
+
+func SaveServerConfig(server Server) error {
+	var serverConfig ServerConfig = ServerConfig{
+		ServerJarFile: server.Version,
+	}
+	configJson, _ := json.Marshal(serverConfig)
+	dest := path.Join(server.Path, "mserverlauncher.json")
+	err := ioutil.WriteFile(dest, configJson, 0644)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func LoadServerConfig(serverConfigPath string) ServerConfig {
+
+	var config ServerConfig
+	bytes, err := ioutil.ReadFile(serverConfigPath)
+	if err != nil {
+		return config
+	}
+
+	err = json.Unmarshal(bytes, &config)
+	if err != nil {
+		return config
+	}
+
+	return config
 }

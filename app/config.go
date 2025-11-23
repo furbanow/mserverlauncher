@@ -9,33 +9,26 @@ import (
 	"path"
 )
 
+const appFolderName = ".mserverlauncher"
+
+var configFilePath string
+var ServersPath string
+var appDataPath string
+var VersionsPath string
+
+func init() {
+	usr, _ := user.Current()
+	usrDir := usr.HomeDir
+	appDataPath = path.Join(usrDir, appFolderName)
+	configFilePath = path.Join(appDataPath, "config.json")
+	ServersPath = path.Join(appDataPath, "servers")
+	VersionsPath = path.Join(appDataPath, "versions")
+}
+
 type Config struct {
-	RootPath     string `json:"root_path"`
-	ServersPath  string `json:"servers_path"`
-	VersionsPath string `json:"versions_path"`
-}
-
-func configFilePath() string {
-	configFile := ".mserverlauncher-config.json"
-	usr, _ := user.Current()
-	usrDir := usr.HomeDir
-
-	configFilePath := path.Join(usrDir, configFile)
-	return configFilePath
-}
-
-func mserverlauncherPath() string {
-	configFile := "games/minecraft_server/"
-	usr, _ := user.Current()
-	usrDir := usr.HomeDir
-
-	configFilePath := path.Join(usrDir, configFile)
-	return configFilePath
 }
 
 func LoadConfig() (Config, error) {
-
-	configFilePath := configFilePath()
 
 	_, err := os.Stat(configFilePath)
 	if os.IsNotExist(err) {
@@ -57,27 +50,33 @@ func LoadConfig() (Config, error) {
 
 func CreateConfig() (Config, error) {
 
-	fmt.Printf("Creating config file at %s\n", mserverlauncherPath())
-	c := Config{
-		RootPath:     mserverlauncherPath(),
-		ServersPath:  "servers",
-		VersionsPath: "versions"}
+	fmt.Printf("Creating config file at %s\n", appDataPath)
+	c := Config{}
 
 	buf, _ := json.MarshalIndent(c, "", "\t")
 
-	return c, ioutil.WriteFile(configFilePath(), buf, 0644)
+	if dirExists(appDataPath) {
+		if err := os.MkdirAll(appDataPath, 0700); err != nil {
+			return c, err
+		}
+	}
 
-	//return c, nil
+	if !dirExists(ServersPath) {
+		if err := os.Mkdir(ServersPath, 0700); err != nil {
+			return c, err
+		}
+	}
 
-	// _, err := os.Stat("~/games")
-	// if os.IsNotExist(err) {
-	// 	err = os.Mkdir("~/games", 0755)
-	// 	return c, err
-	// }
-	// _, err = os.Stat("~/games/minecraft_server")
-	// if os.IsNotExist(err) {
-	// 	err = os.Mkdir("~/games/minecraft_server", 0755)
-	// 	return c, err
-	// }
+	if !dirExists(ServersPath) {
+		if err := os.Mkdir(VersionsPath, 0700); err != nil {
+			return c, err
+		}
+	}
 
+	return c, ioutil.WriteFile(configFilePath, buf, 0644)
+}
+
+func dirExists(path string) bool {
+	_, err := os.Stat(path)
+	return os.IsNotExist(err)
 }
