@@ -88,7 +88,7 @@ func (s Server) StartServer() {
 		fmt.Printf("Cannot change directory to %s\n", s.Path)
 	}
 
-	cmdToRun := "/usr/bin/java"
+	cmdToRun := JavaPath
 	args := []string{cmdToRun, "-Xmx1024M", "-Xms1024M", "-jar", "server.jar", "nogui"}
 	procAttr := new(os.ProcAttr)
 	procAttr.Files = []*os.File{os.Stdin, os.Stdout, os.Stderr}

@@ -6,9 +6,9 @@ Designed to be used by everyone including children
 
 ## Limitation
 - Works on Linux only but can be run with windows using WSL
-- The data folder is created in your home dir on first run. You only need to add the server jar files:
+- The data folder is created in your home dir on first run. Official server versions are downloaded with the `download` command, or when creating or upgrading a server:
   - ~/.mserverlauncher
-    - /versions/server.jar  <= download from official minecraft site and put it here
+    - /versions/server.jar  <= downloaded automatically, you can also put other jar files here
     - /servers/ <= the servers instances will be created here
 
 ## HOW
@@ -38,6 +38,7 @@ Aide:
     edit  X                : edite la configuration du serveur (par example: edit 1)
     new                    : créee un nouveau server
     upgrade                : upgrade la version du serveur (par example: upgrade 1)
+    download               : télécharge une version officielle (par example: download ou download 1.21.11)
     quit (ou stop ou exit) : quitte minecraft s/stoperver launcher
 
 ````
@@ -45,7 +46,6 @@ Aide:
 
 
 ## TODO
-- download automaticcaly latest minecraft server jar file
 - backup saves management
 - manage remote servers
 

@@ -113,12 +113,103 @@ mainloop:
 
 			upgradeServer(parts[1], config)
 
+		case "download":
+			id := ""
+			if len(parts) > 1 {
+				id = parts[1]
+			}
+			if err := downloadCommand(id); err != nil {
+				fmt.Printf("Echec du téléchargement : %s\n", err)
+			}
+
 		case "":
 		default:
 			fmt.Printf("'%s' n'est pas une command valide, tape 'help' pour plus d'information\n", text)
 		}
 
 	}
+}
+
+// downloadCommand downloads an official version, chosen in a list when id is empty.
+func downloadCommand(id string) error {
+	manifest, err := app.FetchManifest()
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		id = promptChoice("Choisissez la version à télécharger:\n", manifest.Releases(10)...)
+	}
+	if app.IsVersionInstalled(id) {
+		fmt.Printf("La version %s est déjà téléchargée\n", id)
+		return nil
+	}
+	_, err = downloadVersion(manifest, id)
+	return err
+}
+
+// downloadVersion returns the name of the downloaded jar file.
+func downloadVersion(manifest *app.Manifest, id string) (string, error) {
+	version, err := manifest.FetchVersion(id)
+	if err != nil {
+		return "", err
+	}
+
+	java, needed := app.InstalledJavaVersion(), version.JavaVersion.Major
+	if java < needed {
+		installed := fmt.Sprintf("Java %d est installé", java)
+		if java == 0 {
+			installed = "Java n'a pas été trouvé"
+		}
+		fmt.Printf(color.Yellow+"Attention: la version %s a besoin de Java %d, mais %s. Le serveur ne démarrera pas.\n"+color.Reset, id, needed, installed)
+		if promptChoice("Télécharger quand même ?\n", "non", "oui") != "oui" {
+			return "", errors.New("téléchargement annulé")
+		}
+	}
+
+	last := int64(-1)
+	name, err := app.DownloadVersion(version, func(done, total int64) {
+		if total <= 0 {
+			return
+		}
+		if percent := done * 100 / total; percent != last {
+			last = percent
+			fmt.Printf("\rTéléchargement de la version %s : %3d%%", id, percent)
+		}
+	})
+	fmt.Println()
+	if err != nil {
+		return "", err
+	}
+	fmt.Println(color.Blue + "La version " + id + " a été téléchargée" + color.Reset)
+	return name, nil
+}
+
+// chooseVersion asks for a server version and returns the name of its jar file.
+// The latest official version is offered too, and downloaded if it is chosen.
+func chooseVersion(config app.Config) (string, error) {
+	choices := app.LoadVersions(config)
+
+	latest := ""
+	manifest, err := app.FetchManifest()
+	if err != nil {
+		fmt.Println("Impossible de chercher la dernière version officielle (pas d'internet ?)")
+	} else if !app.IsVersionInstalled(manifest.Latest.Release) {
+		latest = manifest.Latest.Release + " (dernière version officielle, à télécharger)"
+		choices = append(choices, latest)
+	}
+
+	if len(choices) == 0 {
+		return "", fmt.Errorf("aucune version disponible, connecte-toi à internet ou place un fichier .jar dans le dossier %s", app.VersionsPath)
+	}
+
+	choice := promptChoice("Choisissez la version du serveur:\n", choices...)
+	if choice == "" {
+		return "", errors.New("aucune version choisie")
+	}
+	if choice == latest {
+		return downloadVersion(manifest, manifest.Latest.Release)
+	}
+	return choice, nil
 }
 
 func upgradeServer(id string, config app.Config) {
@@ -128,13 +219,12 @@ func upgradeServer(id string, config app.Config) {
 		return
 	}
 
-	versions := app.LoadVersions(config)
-	if len(versions) == 0 {
-		fmt.Printf("Error: Can not find any .jar files in the versions folders, please download minecraft.server.jar and put it under the root_path/versions/ folder")
+	version, err := chooseVersion(config)
+	if err != nil {
+		fmt.Println(err)
 		return
 	}
-
-	server.Version = promptChoice("Choisissez la version du serveur:\n", versions...)
+	server.Version = version
 
 	input, err := ioutil.ReadFile(path.Join(app.VersionsPath, server.Version))
 	if err != nil {
@@ -145,6 +235,7 @@ func upgradeServer(id string, config app.Config) {
 	dest := path.Join(server.Path, "server.jar")
 	err = ioutil.WriteFile(dest, input, 0644)
 	if err != nil {
+		fmt.Println(err)
 		return
 	}
 
@@ -197,14 +288,14 @@ func newServer(config app.Config) error {
 		return errors.New("le nom est vide ou invalide")
 	}
 
-	versions := app.LoadVersions(config)
-	if len(versions) == 0 {
-		return fmt.Errorf("aucun fichier .jar trouvé, télécharge minecraft.server.jar et place-le dans le dossier %s", app.VersionsPath)
+	version, err := chooseVersion(config)
+	if err != nil {
+		return err
 	}
 
 	srvInfo := app.Server{
 		Path:       path.Join(app.ServersPath, sname),
-		Version:    promptChoice("Choisissez la version du serveur:\n", versions...),
+		Version:    version,
 		Properties: app.ParseServerPropertiesString(app.DefaultServerPropertiesContent),
 	}
 
@@ -270,6 +361,7 @@ func printHelp() {
 	fmt.Println(color.Green + "    edit  X                " + color.Reset + ": edite la configuration du serveur (par example: edit 1)")
 	fmt.Println(color.Green + "    new                    " + color.Reset + ": créee un nouveau server")
 	fmt.Println(color.Green + "    upgrade                " + color.Reset + ": upgrade la version du serveur (par example: upgrade 1)")
+	fmt.Println(color.Green + "    download               " + color.Reset + ": télécharge une version officielle (par example: download ou download 1.21.11)")
 	fmt.Println(color.Green + "    quit (ou stop ou exit) " + color.Reset + ": quitte minecraft s/stoperver launcher")
 	fmt.Println()
 }
