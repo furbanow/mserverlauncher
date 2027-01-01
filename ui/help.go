@@ -32,6 +32,7 @@ func (helpModal) View(m *Model, w, h int) string {
 		line("m", "mods"),
 		line("v", "changer de version"),
 		line("o", "ouvrir dans VS Code"),
+		line("x", "supprimer"),
 	}
 	right := []string{
 		sBold.Render("Réglages et console"),

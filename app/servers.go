@@ -176,6 +176,21 @@ func CreateServer(config Config, server Server) (err error) {
 	return SetServerVersion(server, server.Version)
 }
 
+// DeleteServer removes the folder of a server, with its world. The copies of the
+// world in the backups folder are kept.
+func DeleteServer(server Server) error {
+	// Never remove anything else than a folder of the servers folder.
+	if path.Dir(server.Path) != path.Clean(ServersPath) {
+		return errors.New("ce dossier n'est pas celui d'un serveur")
+	}
+	return os.RemoveAll(server.Path)
+}
+
+// HasBackups tells whether copies of the world exist.
+func (s Server) HasBackups() bool {
+	return len(listBackups(path.Join(BackupsPath, path.Base(s.Path)))) > 0
+}
+
 // SetServerVersion installs a jar of the versions folder in a server without mods
 // (see PlanVersion for the others).
 func SetServerVersion(server Server, jar string) error {

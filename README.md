@@ -45,6 +45,7 @@ It is a full-screen interface driven by the keyboard. The keys of each screen ar
 | | `n` / `v` | new server / change the Minecraft version |
 | | `e` / `m` | settings / mods |
 | | `o` | open `server.properties` in VS Code |
+| | `x` | delete the server and its world, after typing `yes` (copies in `backups/` are kept) |
 | RÉGLAGES | `←` `→` | change the value, saved at once |
 | | `Entrée` | type a value |
 | | `s` | next server |

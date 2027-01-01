@@ -66,6 +66,8 @@ func (m *Model) serversKey(key string) tea.Cmd {
 		m.changeVersion(s)
 	case "o":
 		return openEditor(s)
+	case "x", "delete":
+		m.deleteServer(s)
 	}
 	return nil
 }
@@ -79,7 +81,7 @@ func (m *Model) serversHelp() string {
 	if m.runs[s.Path].alive() {
 		first = []string{"Entrée", "console", "a", "arrêter"}
 	}
-	return helpBar(append(first, "n", "nouveau", "e", "réglages", "m", "mods", "v", "version", "o", "VS Code")...)
+	return helpBar(append(first, "n", "nouveau", "e", "réglages", "m", "mods", "v", "version", "o", "VS Code", "x", "supprimer")...)
 }
 
 func (m *Model) serversView(w, h int) string {
@@ -190,6 +192,36 @@ func (m *Model) newServer(jar string) {
 	f.addChoice("Difficulté", difficulties, 2).hidden = func() bool { return mode.value() == "creative" }
 	f.addText("Graine", "", "vide = monde au hasard", 64)
 	m.tab = tabServers
+	m.modal = f
+}
+
+// deleteServer asks to type "yes": a deleted world cannot be recovered.
+func (m *Model) deleteServer(s *app.Server) {
+	if m.runs[s.Path].alive() {
+		m.notify("Arrête d'abord le serveur pour le supprimer", true)
+		return
+	}
+	name := oneLine(s.Name())
+	hint := "Le serveur, son monde et ses mods seront effacés pour toujours."
+	if s.HasBackups() {
+		hint += " Les copies du monde déjà faites sont gardées dans le dossier " + app.BackupsPath + "."
+	}
+	f := newForm("Supprimer "+name+" ?", hint+"\n\nPour confirmer, écris yes puis appuie sur Entrée.", "supprimer",
+		func(m *Model, v []string) (tea.Cmd, string) {
+			if !strings.EqualFold(strings.TrimSpace(v[0]), "yes") {
+				return nil, "Écris yes pour supprimer, ou appuie sur Échap pour annuler"
+			}
+			err := app.DeleteServer(*s)
+			delete(m.runs, s.Path)
+			m.reload()
+			if err != nil {
+				m.notify("Le serveur n'a pas pu être supprimé : "+err.Error(), true)
+			} else {
+				m.notify(name+" est supprimé", false)
+			}
+			return nil, ""
+		})
+	f.addText("Confirmation", "", "écris ici", 10)
 	m.modal = f
 }
 

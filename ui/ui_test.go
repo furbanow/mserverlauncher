@@ -293,3 +293,35 @@ func TestMods(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteServer(t *testing.T) {
+	d := newDriver(t, "alpha", "beta")
+	dir := d.m.server().Path
+	exists := func() bool { _, err := os.Stat(dir); return err == nil }
+
+	d.key("enter")
+	d.expect("alpha est prêt")
+	d.key("1", "x")
+	d.expect("Arrête d'abord le serveur")
+	d.key("4", "a")
+	d.expect("alpha est arrêté")
+
+	d.key("1", "x")
+	d.expect("Supprimer alpha ?")
+	d.key("enter")
+	d.expect("Écris yes pour supprimer")
+	d.key("o", "enter")
+	d.expect("Écris yes pour supprimer")
+	d.key("esc")
+	if !exists() {
+		t.Fatal("deleted without confirmation")
+	}
+	d.key("x", "yes", "enter")
+	d.expect("alpha est supprimé")
+	if exists() || len(d.m.servers) != 1 || d.m.server().Name() != "beta" {
+		t.Errorf("servers = %v", d.m.servers)
+	}
+	if err := app.DeleteServer(app.Server{Path: app.ServersPath}); err == nil {
+		t.Error("only the folder of a server can be deleted")
+	}
+}
