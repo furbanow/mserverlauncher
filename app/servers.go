@@ -3,13 +3,14 @@ package app
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
 	"io/ioutil"
 	"os"
 	"path"
+	"sort"
 	"strconv"
-
-	"golang.org/x/exp/slices"
+	"strings"
+	"unicode"
 )
 
 type Server struct {
@@ -78,144 +79,138 @@ func (s Server) Difficulty() string {
 	return s.Properties["difficulty"]
 }
 
-func (s Server) StartServer() {
-
-	fmt.Printf("Démmarrage du serveur %v\n", s)
-
-	fmt.Printf("Changing directory to %s\n", s.Path)
-	err := os.Chdir(s.Path)
-	if err != nil {
-		fmt.Printf("Cannot change directory to %s\n", s.Path)
-	}
-
-	cmdToRun := JavaPath
-	args := []string{cmdToRun, "-Xmx1024M", "-Xms1024M", "-jar", "server.jar", "nogui"}
-	procAttr := new(os.ProcAttr)
-	procAttr.Files = []*os.File{os.Stdin, os.Stdout, os.Stderr}
-	if process, err := os.StartProcess(cmdToRun, args, procAttr); err != nil {
-		fmt.Printf("ERROR Unable to run %s: %s\n", cmdToRun, err.Error())
-	} else {
-		fmt.Printf("%s running as pid %d\n", cmdToRun, process.Pid)
-		process.Wait()
-	}
-
-	fmt.Printf("Le serveur %d %s s'est bien arreté\n", s.Id, s.Name())
-}
-
+// LoadServers returns the servers sorted by port. Folders without a readable
+// server.properties are skipped.
 func LoadServers(config Config) []*Server {
-
 	var servers []*Server
 
-	os.Chdir(appDataPath)
 	direntries, _ := os.ReadDir(ServersPath)
 	for _, d := range direntries {
 		if !d.IsDir() {
 			continue
 		}
-		srvPropsPath := path.Join(ServersPath, d.Name(), "server.properties")
-		props, err := ParseServerPropertiesFile(srvPropsPath)
+		dir := path.Join(ServersPath, d.Name())
+		props, err := ParseServerPropertiesFile(path.Join(dir, propertiesFile))
 		if err != nil {
-			fmt.Println(err)
 			continue
 		}
-
 		servers = append(servers, &Server{
-			Path:       path.Join(ServersPath, d.Name()),
+			Path:       dir,
+			Version:    LoadServerConfig(path.Join(dir, "mserverlauncher.json")).ServerJarFile,
 			Properties: props,
-			//Version: ,
 		})
-
 	}
 
-	slices.SortFunc(servers, func(srv1, srv2 *Server) bool {
-		return srv1.Port() < srv2.Port()
+	sort.SliceStable(servers, func(i, j int) bool {
+		return servers[i].Port() < servers[j].Port()
 	})
-
 	for i, s := range servers {
-		servers[i] = &Server{
-			Id:         i + 1,
-			Path:       s.Path,
-			Properties: s.Properties,
-		}
+		s.Id = i + 1
 	}
-
 	return servers
 }
 
-func LoadServer(id string, config Config) (*Server, error) {
-
-	srvId, err := strconv.ParseInt(id, 10, 32)
-	if err != nil {
-		fmt.Printf("'%s' n'est pas un id valide %s\n", id, err.Error())
-		return nil, err
-	}
-
-	servers := LoadServers(config)
-
-	for _, s := range servers {
-		if s.Id == int(srvId) {
-			return s, nil
-		}
-	}
-	return nil, errors.New(fmt.Sprintf("server %d not found", srvId))
-}
-
 const (
-	MinPort = 55555
+	MinPort        = 55555
+	propertiesFile = "server.properties"
 )
 
-func CreateServer(config Config, server Server) error {
-	servers := LoadServers(config)
-	if len(servers) > 0 {
-		for i := range servers {
-			if i == len(servers)-1 || servers[i+1].Port() > servers[i].Port()+1 {
-				server.SetPort(servers[i].Port() + 1)
-				break
-			}
+// FolderName turns the name of a server into a safe folder name ("" if nothing is left).
+func FolderName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("-_.'()!+", r) {
+			return r
 		}
-	} else {
-		server.SetPort(MinPort)
+		return '_'
+	}, strings.TrimSpace(name))
+	if strings.Trim(name, "._") == "" {
+		return ""
+	}
+	return name
+}
+
+// CreateServer writes the folder of a new server, on the first free port.
+func CreateServer(config Config, server Server) (err error) {
+	servers := LoadServers(config)
+	server.SetPort(MinPort)
+	for i := range servers {
+		if i == len(servers)-1 || servers[i+1].Port() > servers[i].Port()+1 {
+			server.SetPort(servers[i].Port() + 1)
+			break
+		}
 	}
 
-	fmt.Printf("Creation du nouveau serveur %s version: %s, port : %d ...\n", server.Name(), server.Version, server.Port())
-	if err := os.Chdir(appDataPath); err != nil {
+	if err := os.MkdirAll(ServersPath, 0700); err != nil {
 		return err
 	}
-
 	if err := os.Mkdir(server.Path, 0777); err != nil {
+		if os.IsExist(err) {
+			return errors.New("un serveur porte déjà ce nom")
+		}
 		return err
 	}
+	// The folder is new: nothing of value is lost by removing it.
+	defer func() {
+		if err != nil {
+			os.RemoveAll(server.Path)
+		}
+	}()
 
-	input, err := ioutil.ReadFile(path.Join(VersionsPath, server.Version))
+	if err := SaveServerPropertiesFile(server.Properties, path.Join(server.Path, propertiesFile)); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path.Join(server.Path, "eula.txt"), []byte(Eula), 0644); err != nil {
+		return err
+	}
+	return SetServerVersion(server, server.Version)
+}
+
+// SetServerVersion installs a jar of the versions folder in the server.
+func SetServerVersion(server Server, jar string) error {
+	if err := copyFile(path.Join(VersionsPath, jar), path.Join(server.Path, "server.jar")); err != nil {
+		return err
+	}
+	server.Version = jar
+	return SaveServerConfig(server)
+}
+
+// copyFile only replaces dst once the copy is complete.
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
 	if err != nil {
-		fmt.Println(err)
 		return err
 	}
+	defer in.Close()
 
-	dest := path.Join(server.Path, "server.jar")
-	err = ioutil.WriteFile(dest, input, 0644)
+	tmp := dst + ".part"
+	defer os.Remove(tmp)
+	out, err := os.Create(tmp)
 	if err != nil {
 		return err
 	}
-
-	srvPropsPath := path.Join(server.Path, "server.properties")
-	err = SaveServerPropertiesFile(server.Properties, srvPropsPath)
-	if err != nil {
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
 		return err
 	}
-
-	dest = path.Join(server.Path, "eula.txt")
-	err = ioutil.WriteFile(dest, []byte(Eula), 0644)
-	if err != nil {
+	if err := out.Close(); err != nil {
 		return err
 	}
+	return os.Rename(tmp, dst)
+}
 
-	if err := SaveServerConfig(server); err != nil {
+// UpdateProperties changes some properties of the server, in memory and on disk.
+func (s Server) UpdateProperties(changes map[string]string) error {
+	if err := UpdateServerPropertiesFile(path.Join(s.Path, propertiesFile), changes); err != nil {
 		return err
 	}
-
+	for k, v := range changes {
+		s.Properties[k] = v
+	}
 	return nil
 }
+
+// PropertiesPath is the path of the server.properties file.
+func (s Server) PropertiesPath() string { return path.Join(s.Path, propertiesFile) }
 
 func SaveServerConfig(server Server) error {
 	var serverConfig ServerConfig = ServerConfig{

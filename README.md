@@ -6,44 +6,51 @@ Designed to be used by everyone including children
 
 ## Limitation
 - Works on Linux only but can be run with windows using WSL
-- The data folder is created in your home dir on first run. Official server versions are downloaded with the `download` command, or when creating or upgrading a server:
+- The data folder is created in your home dir on first run (`--data <folder>` uses another one). Official server versions are downloaded from the VERSIONS tab, or when creating or upgrading a server:
   - ~/.mserverlauncher
     - /versions/server.jar  <= downloaded automatically, you can also put other jar files here
     - /servers/ <= the servers instances will be created here
 
 ## HOW
-This simple tool is written in golang
+This simple tool is written in golang (see `go.mod` for the version)
 
 ````
 go build
 go install
 mserverlauncher
-
-Bienvenue dans le Minecraft Server Launcher
-
-Liste des serveurs disponibles:
-┎──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┒
-│    Numéro │                            Nom │           Monde │       Seed │       Port │   Gamemode │ Difficulté │
-├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│         1 │         Leiwa Minecraft Server │           world │      leiwa │      55555 │   survival │       hard │
-│         2 │                   La Familiale │           world │            │      55556 │   survival │     normal │
-│         3 │         La Machinerie Creative │           world │ machinerie │      55557 │   creative │       hard │
-┖──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┚
-
-Aide:
-    help                   : affiche l'aide
-    list                   : affiche la liste des serveurs
-    start X                : démmarre le serveur numéro X (par example: start 1)
-    props X                : affiche les propriétés du server X (par example: props 1)
-    edit  X                : edite la configuration du serveur (par example: edit 1)
-    new                    : créee un nouveau server
-    upgrade                : upgrade la version du serveur (par example: upgrade 1)
-    download               : télécharge une version officielle (par example: download ou download 1.21.11)
-    quit (ou stop ou exit) : quitte minecraft s/stoperver launcher
-
 ````
 
+It is a full-screen interface driven by the keyboard. The keys of each screen are shown at the bottom.
 
+````
+ ◆ MINECRAFT launcher  1 SERVEURS  2 RÉGLAGES  3 VERSIONS  4 CONSOLE                ○ aucun serveur en marche
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╭─ SERVEURS ───────────────────────────────────────────────╮ ╭─ DÉTAILS ─────────────────────────────────────╮
+│   Nom                        Mode       Version          │ │ La Familiale                                  │
+│ ○ La Familiale               Survie     1.21.11          │ │ ○ arrêté                                      │
+│ ○ La Machinerie Creative     Créatif    1.21.11          │ │                                               │
+╰──────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+ Entrée démarrer  ·  n nouveau  ·  e réglages  ·  v version  ·  o VS Code
+````
+
+| Where | Key | Action |
+|---|---|---|
+| Everywhere | `Tab`, `1`…`4` | change tab |
+| | `↑` `↓` | move in the list |
+| | `?` / `q` | help / quit (running servers are stopped properly first) |
+| SERVEURS | `Entrée` | start the server, or show its console |
+| | `a` | stop (twice: force) |
+| | `n` / `v` | new server / change the Minecraft version |
+| | `e` / `o` | settings / open `server.properties` in VS Code |
+| RÉGLAGES | `←` `→` | change the value, saved at once |
+| | `Entrée` | type a value |
+| | `s` | next server |
+| VERSIONS | `Entrée` / `n` | download / new server with this version |
+| CONSOLE | `j` `n` `b` `p` | day, night, clear weather, rain |
+| | `o` / `w` | make a player operator / save the world |
+| | `Entrée` | write any Minecraft command |
+
+Several servers can run at the same time. They stop when the launcher is closed.
 
 ## TODO
 - backup saves management

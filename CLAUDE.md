@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An interactive command-line tool (Go) to create, configure and launch local Minecraft servers. It is designed to be used by children: user-facing text is in French and prompts should stay simple. Linux only (Windows through WSL).
+A full-screen terminal interface (Go, Bubble Tea) to create, configure and launch local Minecraft servers. It is designed to be used by children: user-facing text is in French and prompts should stay simple. Linux only (Windows through WSL).
 
 ## Commands
 
@@ -16,18 +16,19 @@ go test ./...
 go test ./app -run TestDownloadVersion   # a single test
 ```
 
-Tests only cover `app/download.go`, against a fake HTTP server. The program is a REPL reading stdin, and it works on the real data in `~/.mserverlauncher`. The path comes from `user.Current()` in `app/config.go`, so don't count on overriding `$HOME` to isolate a manual run.
+`ui/ui_test.go` drives the whole interface with simulated keys and a fake Java script; `app/` tests use a fake HTTP server and temporary folders. By default the program works on the real data in `~/.mserverlauncher`: use `./mserverlauncher --data <folder>` for a manual run (in tmux, it needs a terminal).
 
-Runtime dependencies: `/usr/bin/java` (hardcoded) to start a server, `code` (VS Code) for the `edit` command.
+Runtime dependencies: `/usr/bin/java` (hardcoded) to start a server, `code` (VS Code) for the `o` key.
 
 ## Architecture
 
-- `main.go`: the REPL (`userPrompt`), all prompts and the table display. Commands are a `switch` on the first word; a new command also needs a line in `printHelp`.
-- `app/`: data directory, server and version logic. Paths are package globals set in `init()` (`app/config.go`). `Config` is currently an empty struct passed around everywhere.
+- `main.go`: flags, terminal setup, and stopping the servers when the interface closes.
+- `ui/`: the interface, same look as fma-console. `model.go` is the root model (tabs, header, footer, global keys), one `tab_*.go` per tab, `run.go` the running servers, `form.go`/`widgets.go` the dialogs (`modal` interface: gets every key while open). A new key goes in the tab's `key` and `help` functions, and in `help.go`.
+- `app/`: data directory, server and version logic. Paths are package globals set by `SetDataDir` (`app/config.go`). `Config` is currently an empty struct passed around everywhere. Nothing in `app/` may print: it would break the screen.
 
 ### Data on disk
 
-There is no database: every command rescans the filesystem through `LoadServers`.
+There is no database: the interface rescans the filesystem through `LoadServers` (`Model.reload`).
 
 ```
 ~/.mserverlauncher/          created on first run
@@ -42,11 +43,10 @@ There is no database: every command rescans the filesystem through `LoadServers`
 
 ### Behaviours to know
 
-- **Server IDs are not stable**: they are the 1-based position after sorting by `server-port`, recomputed on every load.
+- **Server IDs are not stable**: they are the 1-based position after sorting by `server-port`, recomputed on every load. The interface identifies a server by its `Path`.
 - **The display name is the `motd` property**, not the folder name. `Server` getters/setters read and write the `Properties` map, which is why setters work on value receivers.
-- `LoadServers` does not fill `Server.Version`; the version is read separately with `LoadServerConfig`.
 - Ports are allocated by `CreateServer`: the first gap after an existing server's port, starting at 55555.
-- `LoadServers`, `CreateServer` and `StartServer` change the process working directory (`os.Chdir`); use absolute paths.
-- Official versions come from Mojang's version manifest (`app/download.go`): SHA-1 checked, written to a `.part` file then renamed. Each version states the Java version it needs; `downloadVersion` in `main.go` warns when the installed one is too old. Without network, `new` and `upgrade` still offer the local jars.
-- `StartServer` blocks, with the Java process attached to the terminal, until the server stops.
-- The properties parser drops comments and ignores any line with more than one `=`; saving does not preserve key order.
+- Official versions come from Mojang's version manifest (`app/download.go`): SHA-1 checked, written to a `.part` file then renamed. Each version states the Java version it needs; `onDownloadInfo` in `ui/tab_versions.go` warns when the installed one is too old. Without network, creating and upgrading still offer the local jars.
+- `Server.Start` runs Java in the background with its console on pipes. `Process.Lines` must be read until it is closed, or the server blocks. Servers never outlive the launcher: quitting sends `stop` and waits.
+- Java stays in the launcher's process group, so closing the terminal also reaches it.
+- Changing a property goes through `UpdateProperties`, which keeps the other lines and comments of the file. Values are unescaped when read (`minecraft\:normal`) and escaped when written.

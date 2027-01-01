@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -15,7 +16,8 @@ import (
 	"time"
 )
 
-const JavaPath = "/usr/bin/java"
+// JavaPath is a variable so that tests can replace it.
+var JavaPath = "/usr/bin/java"
 
 // manifestURL is Mojang's official list of versions. It is a variable so that tests can replace it.
 var manifestURL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
@@ -103,12 +105,16 @@ func IsVersionInstalled(id string) bool {
 
 // DownloadVersion saves the server jar in the versions folder and returns its file name.
 // The jar only gets its final name once complete and verified.
-func DownloadVersion(v *OfficialVersion, progress func(done, total int64)) (string, error) {
+func DownloadVersion(ctx context.Context, v *OfficialVersion, progress func(done, total int64)) (string, error) {
 	if err := os.MkdirAll(VersionsPath, 0700); err != nil {
 		return "", err
 	}
 
-	resp, err := downloadClient.Get(v.Downloads.Server.Url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.Downloads.Server.Url, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := downloadClient.Do(req)
 	if err != nil {
 		return "", err
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/sha1"
 	"fmt"
 	"net/http"
@@ -60,7 +61,7 @@ func TestDownloadVersion(t *testing.T) {
 	if v.JavaVersion.Major != 25 {
 		t.Errorf("java = %d", v.JavaVersion.Major)
 	}
-	name, err := DownloadVersion(v, nil)
+	name, err := DownloadVersion(context.Background(), v, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestDownloadVersionCorrupted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DownloadVersion(v, nil); err == nil {
+	if _, err := DownloadVersion(context.Background(), v, nil); err == nil {
 		t.Error("expected a checksum error")
 	}
 	if files, _ := os.ReadDir(VersionsPath); len(files) != 0 {

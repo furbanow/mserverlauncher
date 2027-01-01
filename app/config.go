@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"io/ioutil"
 	"os"
 	"os/user"
@@ -17,9 +16,16 @@ var appDataPath string
 var VersionsPath string
 
 func init() {
-	usr, _ := user.Current()
-	usrDir := usr.HomeDir
-	appDataPath = path.Join(usrDir, appFolderName)
+	usr, err := user.Current()
+	if err != nil {
+		return
+	}
+	SetDataDir(path.Join(usr.HomeDir, appFolderName))
+}
+
+// SetDataDir changes the folder holding the servers and the versions.
+func SetDataDir(dir string) {
+	appDataPath = dir
 	configFilePath = path.Join(appDataPath, "config.json")
 	ServersPath = path.Join(appDataPath, "servers")
 	VersionsPath = path.Join(appDataPath, "versions")
@@ -50,7 +56,6 @@ func LoadConfig() (Config, error) {
 
 func CreateConfig() (Config, error) {
 
-	fmt.Printf("Creating config file at %s\n", appDataPath)
 	c := Config{}
 
 	buf, _ := json.MarshalIndent(c, "", "\t")
