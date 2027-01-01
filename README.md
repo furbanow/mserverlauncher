@@ -6,8 +6,8 @@ Designed to be used by everyone including children
 
 ## Limitation
 - Works on Linux only but can be run with windows using WSL
-- You need to create this arboresence folder in your home dir  
-  - games/minecraft_server
+- The data folder is created in your home dir on first run. You only need to add the server jar files:
+  - ~/.mserverlauncher
     - /versions/server.jar  <= download from official minecraft site and put it here
     - /servers/ <= the servers instances will be created here
 
@@ -37,6 +37,7 @@ Aide:
     props X                : affiche les propriétés du server X (par example: props 1)
     edit  X                : edite la configuration du serveur (par example: edit 1)
     new                    : créee un nouveau server
+    upgrade                : upgrade la version du serveur (par example: upgrade 1)
     quit (ou stop ou exit) : quitte minecraft s/stoperver launcher
 
 ````

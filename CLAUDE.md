@@ -28,7 +28,7 @@ Runtime dependencies: `/usr/bin/java` (hardcoded) to start a server, `code` (VS 
 There is no database: every command rescans the filesystem through `LoadServers`.
 
 ```
-~/.mserverlauncher/          (the README omits the leading dot)
+~/.mserverlauncher/          created on first run
     config.json
     versions/*.jar           server jars, downloaded manually by the user
     servers/<sanitized name>/
