@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"io/ioutil"
 	"mserverlauncher/app"
 	"mserverlauncher/app/color"
+	"net"
 	"os"
 	"os/exec"
 	"path"
@@ -72,10 +74,16 @@ mainloop:
 			fmt.Println(server.Properties)
 
 		case "new":
-			newServer(config)
+			err := newServer(config)
 			clear()
 			printServers(app.LoadServers(config))
 			printHelp()
+			// Printed after clear(), otherwise the message would be erased.
+			if err != nil {
+				fmt.Printf("Echec de la création du serveur : %s\n", err)
+			} else {
+				fmt.Println(color.Blue + "Le serveur a été crée avec succès. Utilise la commande start pour le démmarer" + color.Reset)
+			}
 
 		case "edit":
 			if len(parts) < 2 {
@@ -167,28 +175,31 @@ func clear() {
 }
 
 func printIP() {
-
-	fmt.Print("SERVER IP : ")
-
-	cmd := exec.Command("ifconfig eth0 | grep 'inet ' | cut -d: -f2 |awk '{print $2}'")
-	cmd.Stdout = os.Stdout
-	cmd.Run()
-	fmt.Println()
+	fmt.Printf("SERVER IP : %s\n", localIP())
 }
 
-func newServer(config app.Config) {
+// localIP returns the address of the interface used by the default route.
+// Dialing UDP only does a route lookup, no packet is sent.
+func localIP() string {
+	conn, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return "inconnue"
+	}
+	defer conn.Close()
+	return conn.LocalAddr().(*net.UDPAddr).IP.String()
+}
+
+func newServer(config app.Config) error {
 	fmt.Printf(color.Blue + "CREATION DE NOUVEAU SERVEUR !\n" + color.Reset)
 	name := promptChoice("Entrez le Nom du serveur : ")
 	sname := sanitizeFileName(name)
 	if sname == "" {
-		fmt.Println("The name is empty or invalid")
-		return
+		return errors.New("le nom est vide ou invalide")
 	}
 
 	versions := app.LoadVersions(config)
 	if len(versions) == 0 {
-		fmt.Printf("Error: Can not find any .jar files in the versions folders, please download minecraft.server.jar and put it under the root_path/versions/ folder")
-		return
+		return fmt.Errorf("aucun fichier .jar trouvé, télécharge minecraft.server.jar et place-le dans le dossier %s", app.VersionsPath)
 	}
 
 	srvInfo := app.Server{
@@ -205,11 +216,7 @@ func newServer(config app.Config) {
 
 	srvInfo.SetSeed(promptChoice("Entrez une graine (seed): "))
 
-	err := app.CreateServer(config, srvInfo)
-	if err != nil {
-		fmt.Printf("Echec de la création du serveur : %s\n", err)
-	}
-	fmt.Println(color.Blue + "Le serveur a été crée avec succès. Utilise la commande start pour le démmarer" + color.Reset)
+	return app.CreateServer(config, srvInfo)
 }
 
 func sanitizeFileName(name string) string {

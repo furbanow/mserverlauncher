@@ -55,28 +55,11 @@ func CreateConfig() (Config, error) {
 
 	buf, _ := json.MarshalIndent(c, "", "\t")
 
-	if dirExists(appDataPath) {
-		if err := os.MkdirAll(appDataPath, 0700); err != nil {
-			return c, err
-		}
-	}
-
-	if !dirExists(ServersPath) {
-		if err := os.Mkdir(ServersPath, 0700); err != nil {
-			return c, err
-		}
-	}
-
-	if !dirExists(ServersPath) {
-		if err := os.Mkdir(VersionsPath, 0700); err != nil {
+	for _, dir := range []string{appDataPath, ServersPath, VersionsPath} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
 			return c, err
 		}
 	}
 
 	return c, ioutil.WriteFile(configFilePath, buf, 0644)
-}
-
-func dirExists(path string) bool {
-	_, err := os.Stat(path)
-	return os.IsNotExist(err)
 }

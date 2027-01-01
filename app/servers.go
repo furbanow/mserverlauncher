@@ -57,6 +57,7 @@ func (s Server) SetDifficulty(diff string) {
 	if diff == "hardcore" {
 		s.Properties["difficulty"] = "hard"
 		s.Properties["hardcore"] = "true"
+		return
 	}
 
 	s.Properties["difficulty"] = diff
@@ -88,7 +89,7 @@ func (s Server) StartServer() {
 	}
 
 	cmdToRun := "/usr/bin/java"
-	args := []string{"-Xmx1024M", "-Xms1024M", "-jar", "server.jar", "nogui"}
+	args := []string{cmdToRun, "-Xmx1024M", "-Xms1024M", "-jar", "server.jar", "nogui"}
 	procAttr := new(os.ProcAttr)
 	procAttr.Files = []*os.File{os.Stdin, os.Stdout, os.Stderr}
 	if process, err := os.StartProcess(cmdToRun, args, procAttr); err != nil {
