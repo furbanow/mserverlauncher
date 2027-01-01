@@ -279,9 +279,9 @@ func readMainCommand() {
 
 func printServers(servers []*app.Server) {
 
-	const format string = "│%10s │ %30s │ %15s │ %30s │ %10s │ %10s │ %10s │ %10s\n"
+	const format string = "│%10s │ %30s │ %15s │ %25s │ %10s │ %10s │ %10s │ %15s │\n"
 	//tWidth := 89
-	tWidth := len(fmt.Sprintf(format, "", "", "", "", "", "", "", "")) - 17
+	tWidth := len(fmt.Sprintf(format, "", "", "", "", "", "", "", "")) - 19
 
 	fmt.Printf("Liste des serveurs disponibles:\n")
 	fmt.Printf("┎%s┒\n", strings.Repeat("─", tWidth-2))
