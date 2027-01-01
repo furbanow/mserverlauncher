@@ -60,6 +60,8 @@ func (m *Model) serversKey(key string) tea.Cmd {
 		m.tab = tabSettings
 	case "c":
 		m.tab = tabConsole
+	case "m":
+		m.tab = tabMods
 	case "v":
 		m.changeVersion(s)
 	case "o":
@@ -77,7 +79,7 @@ func (m *Model) serversHelp() string {
 	if m.runs[s.Path].alive() {
 		first = []string{"Entrée", "console", "a", "arrêter"}
 	}
-	return helpBar(append(first, "n", "nouveau", "e", "réglages", "v", "version", "o", "VS Code")...)
+	return helpBar(append(first, "n", "nouveau", "e", "réglages", "m", "mods", "v", "version", "o", "VS Code")...)
 }
 
 func (m *Model) serversView(w, h int) string {
@@ -123,6 +125,7 @@ func (m *Model) serversView(w, h int) string {
 		kv("Mode", labelOf(gameModes, s.GameMode()), lbl),
 		kv("Difficulté", labelOf(difficulties, s.Difficulty()), lbl),
 		kv("Version", sCyan.Render(versionLabel(s.Version)), lbl),
+		kv("Mods", modsSummary(s), lbl),
 		kv("Monde", world, lbl),
 		kv("Graine", seed, lbl),
 		kv("Joueurs max", s.Properties["max-players"], lbl),
@@ -210,6 +213,9 @@ func (m *Model) changeVersion(s *app.Server) {
 				return nil
 			}
 			return m.withVersion(value, func(jar string) tea.Cmd {
+				if len(s.Mods) > 0 || s.Fabric != "" {
+					return m.changeModdedVersion(s, jar)
+				}
 				return func() tea.Msg {
 					if err := app.SetServerVersion(*s, jar); err != nil {
 						return opDoneMsg{label: "La version n'a pas été changée", err: err}

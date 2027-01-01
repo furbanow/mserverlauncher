@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"mserverlauncher/app"
+	"mserverlauncher/app/apptest"
 )
 
 // A server which answers to its console like Minecraft.
@@ -229,7 +230,66 @@ func TestScreensFit(t *testing.T) {
 
 func TestHelpFits(t *testing.T) {
 	d := newDriver(t)
-	if h := lipgloss.Height(helpModal{}.View(d.m, 80, 24)); h > 24 {
-		t.Errorf("help is %d lines high", h)
+	for _, size := range [][2]int{{80, 24}, {110, 30}, {40, 12}} {
+		if w, h := lipgloss.Size(helpModal{}.View(d.m, size[0], size[1])); w > size[0] || h > size[1] {
+			t.Errorf("help at %v: %dx%d", size, w, h)
+		}
+	}
+	if help := ansi.Strip(helpModal{}.View(d.m, 80, 24)); !strings.Contains(help, "mettre à jour") {
+		t.Errorf("help is cut:\n%s", help)
+	}
+}
+
+func TestMods(t *testing.T) {
+	d := newDriver(t, "alpha")
+	games := []string{"1.0"}
+	apptest.New(t, games, apptest.Mod{Id: "Fb4jn8m6", Games: games}, // FallingTree
+		apptest.Mod{Id: "treasure", Games: games, Needs: []string{"lib"}}, apptest.Mod{Id: "lib", Games: games})
+	apptest.WriteServerJar(t, path.Join(d.m.server().Path, "server.jar"), "1.0")
+	apptest.WriteServerJar(t, path.Join(app.VersionsPath, "server_2.0.jar"), "1.0")
+
+	d.key("m")
+	d.expect("n'ont rien à installer")
+	d.key("n")
+	d.expect("Coupe un arbre entier") // suggested
+	d.key("enter")
+	d.expect("est ajouté")
+	d.key("n")
+	d.expect("✓ FallingTree")
+	d.key("treas")
+	d.expect("about treasure")
+	d.key("enter")
+	d.expect("TREASURE est ajouté, avec LIB")
+	d.expect("pour TREASURE")
+
+	d.key("end", "x") // LIB
+	d.expect("est utilisé par TREASURE")
+	d.key("esc", "up", "right")
+	d.expect("Désactivé : TREASURE")
+	d.key("right")
+	d.expect("TREASURE est activé")
+
+	d.key("1", "enter")
+	d.expect("alpha est prêt")
+	d.key("5", "x")
+	d.expect("Arrête d'abord le serveur")
+	d.key("4", "a")
+	d.expect("alpha est arrêté")
+
+	d.key("1", "v", "up", "enter")
+	d.expect("Tous les mods activés existent")
+	d.key("o")
+	d.expect("utilise maintenant 2.0")
+
+	d.key("5", "end", "up", "x", "o")
+	d.expect("Retiré : TREASURE, LIB")
+	if s := d.m.server(); len(s.Mods) != 1 || s.EnabledMods() != 1 {
+		t.Errorf("mods = %+v", s.Mods)
+	}
+	for _, size := range [][2]int{{80, 24}, {110, 30}, {40, 12}} {
+		d.update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		if w, h := lipgloss.Size(d.m.View()); w > size[0] || h > size[1] {
+			t.Errorf("mods at %v: %dx%d", size, w, h)
+		}
 	}
 }

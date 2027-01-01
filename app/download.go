@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -110,19 +112,6 @@ func DownloadVersion(ctx context.Context, v *OfficialVersion, progress func(done
 		return "", err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.Downloads.Server.Url, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := downloadClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("réponse inattendue du site de Minecraft : %s", resp.Status)
-	}
-
 	tmp, err := os.CreateTemp(VersionsPath, "download-*.part")
 	if err != nil {
 		return "", err
@@ -132,11 +121,11 @@ func DownloadVersion(ctx context.Context, v *OfficialVersion, progress func(done
 
 	hash := sha1.New()
 	counter := &progressWriter{total: v.Downloads.Server.Size, report: progress}
-	if _, err := io.Copy(io.MultiWriter(tmp, hash, counter), resp.Body); err != nil {
+	if err := fetch(ctx, downloadClient, v.Downloads.Server.Url, io.MultiWriter(tmp, hash, counter)); err != nil {
 		return "", err
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != v.Downloads.Server.Sha1 {
-		return "", fmt.Errorf("le fichier téléchargé est abîmé, réessaie")
+		return "", errCorrupted
 	}
 	if err := tmp.Close(); err != nil {
 		return "", err
@@ -167,16 +156,56 @@ func parseJavaVersion(output string) int {
 	return major
 }
 
-func getJSON(url string, dest interface{}) error {
-	resp, err := metaClient.Get(url)
+var errCorrupted = errors.New("le fichier téléchargé est abîmé, réessaie")
+
+// Some sites refuse clients without a name. It must not tell anything about the user.
+const userAgent = "minecraft-server-launcher"
+
+// statusError is an answer of a site other than "200 OK".
+type statusError struct {
+	code         int
+	host, status string
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("réponse inattendue de %s : %s", e.host, e.status)
+}
+
+// notFound tells that the site answered, but does not have what was asked.
+func notFound(err error) bool {
+	var status *statusError
+	return errors.As(err, &status) && (status.code == http.StatusNotFound || status.code == http.StatusBadRequest)
+}
+
+// fetch writes the content of a URL to w.
+func fetch(ctx context.Context, client *http.Client, url string, w io.Writer) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("réponse inattendue du site de Minecraft : %s", resp.Status)
+		return &statusError{resp.StatusCode, req.URL.Host, resp.Status}
 	}
-	return json.NewDecoder(resp.Body).Decode(dest)
+	_, err = io.Copy(w, resp.Body)
+	return err
+}
+
+func getJSON(url string, dest interface{}) error {
+	return getJSONContext(context.Background(), url, dest)
+}
+
+func getJSONContext(ctx context.Context, url string, dest interface{}) error {
+	var buf bytes.Buffer
+	if err := fetch(ctx, metaClient, url, &buf); err != nil {
+		return err
+	}
+	return json.Unmarshal(buf.Bytes(), dest)
 }
 
 type progressWriter struct {

@@ -14,6 +14,7 @@ var configFilePath string
 var ServersPath string
 var appDataPath string
 var VersionsPath string
+var BackupsPath string
 
 func init() {
 	usr, err := user.Current()
@@ -29,6 +30,7 @@ func SetDataDir(dir string) {
 	configFilePath = path.Join(appDataPath, "config.json")
 	ServersPath = path.Join(appDataPath, "servers")
 	VersionsPath = path.Join(appDataPath, "versions")
+	BackupsPath = path.Join(appDataPath, "backups")
 }
 
 type Config struct {

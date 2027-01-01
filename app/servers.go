@@ -18,10 +18,16 @@ type Server struct {
 	Path       string
 	Version    string
 	Properties map[string]string
+	Fabric     string // version of the Fabric loader, "" for an official server
+	Mods       []Mod
 }
 
 type ServerConfig struct {
 	ServerJarFile string `json:"server_jar_file"`
+	// Fabric is the version of the loader in fabric-server.jar, made for FabricGame.
+	Fabric     string      `json:"fabric_loader,omitempty"`
+	FabricGame string      `json:"fabric_game,omitempty"`
+	Mods       []ModRecord `json:"mods,omitempty"`
 }
 
 func (s Server) SetPort(port int) {
@@ -94,10 +100,13 @@ func LoadServers(config Config) []*Server {
 		if err != nil {
 			continue
 		}
+		config := LoadServerConfig(path.Join(dir, serverConfigFile))
 		servers = append(servers, &Server{
 			Path:       dir,
-			Version:    LoadServerConfig(path.Join(dir, "mserverlauncher.json")).ServerJarFile,
+			Version:    config.ServerJarFile,
 			Properties: props,
+			Fabric:     config.Fabric,
+			Mods:       loadMods(dir, config.Mods),
 		})
 	}
 
@@ -113,6 +122,8 @@ func LoadServers(config Config) []*Server {
 const (
 	MinPort        = 55555
 	propertiesFile = "server.properties"
+
+	serverConfigFile = "mserverlauncher.json"
 )
 
 // FolderName turns the name of a server into a safe folder name ("" if nothing is left).
@@ -165,13 +176,15 @@ func CreateServer(config Config, server Server) (err error) {
 	return SetServerVersion(server, server.Version)
 }
 
-// SetServerVersion installs a jar of the versions folder in the server.
+// SetServerVersion installs a jar of the versions folder in a server without mods
+// (see PlanVersion for the others).
 func SetServerVersion(server Server, jar string) error {
 	if err := copyFile(path.Join(VersionsPath, jar), path.Join(server.Path, "server.jar")); err != nil {
 		return err
 	}
-	server.Version = jar
-	return SaveServerConfig(server)
+	config := LoadServerConfig(path.Join(server.Path, serverConfigFile))
+	config.ServerJarFile = jar
+	return saveServerConfig(server.Path, config)
 }
 
 // copyFile only replaces dst once the copy is complete.
@@ -212,17 +225,12 @@ func (s Server) UpdateProperties(changes map[string]string) error {
 // PropertiesPath is the path of the server.properties file.
 func (s Server) PropertiesPath() string { return path.Join(s.Path, propertiesFile) }
 
-func SaveServerConfig(server Server) error {
-	var serverConfig ServerConfig = ServerConfig{
-		ServerJarFile: server.Version,
-	}
-	configJson, _ := json.Marshal(serverConfig)
-	dest := path.Join(server.Path, "mserverlauncher.json")
-	err := ioutil.WriteFile(dest, configJson, 0644)
+func saveServerConfig(dir string, config ServerConfig) error {
+	content, err := json.Marshal(config)
 	if err != nil {
 		return err
 	}
-	return nil
+	return writeLines(path.Join(dir, serverConfigFile), []string{string(content)})
 }
 
 func LoadServerConfig(serverConfigPath string) ServerConfig {

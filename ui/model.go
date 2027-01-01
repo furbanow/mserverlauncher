@@ -19,10 +19,11 @@ const (
 	tabSettings
 	tabVersions
 	tabConsole
+	tabMods
 	tabCount
 )
 
-var tabNames = [tabCount]string{"SERVEURS", "RÉGLAGES", "VERSIONS", "CONSOLE"}
+var tabNames = [tabCount]string{"SERVEURS", "RÉGLAGES", "VERSIONS", "CONSOLE", "MODS"}
 
 type (
 	animMsg     struct{}
@@ -62,6 +63,7 @@ type Model struct {
 	settings settingsTab
 	versions versionsTab
 	console  consoleTab
+	mods     modsTab
 
 	toast      string
 	toastErr   bool
@@ -148,6 +150,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onDownloadInfo(msg)
 	case dlDoneMsg:
 		return m, m.onDownloadDone(msg)
+	case modPlanMsg:
+		return m, m.onModPlan(msg)
+	case modDoneMsg:
+		return m, m.onModDone(msg)
 	case opDoneMsg:
 		m.reload()
 		if msg.err != nil {
@@ -201,7 +207,7 @@ func (m *Model) handleKey(k tea.KeyMsg) tea.Cmd {
 	case "shift+tab":
 		m.setTab((m.tab + tabCount - 1) % tabCount)
 		return nil
-	case "1", "2", "3", "4":
+	case "1", "2", "3", "4", "5":
 		m.setTab(int(key[0] - '1'))
 		return nil
 	case "?":
@@ -215,6 +221,8 @@ func (m *Model) handleKey(k tea.KeyMsg) tea.Cmd {
 		return m.settings.key(m, key)
 	case tabVersions:
 		return m.versions.key(m, key)
+	case tabMods:
+		return m.mods.key(m, key)
 	}
 	return m.console.key(m, key)
 }
@@ -292,6 +300,8 @@ func (m *Model) View() string {
 		body = m.versions.view(m, m.w, bodyH)
 	case tabConsole:
 		body = m.console.view(m, m.w, bodyH)
+	case tabMods:
+		body = m.mods.view(m, m.w, bodyH)
 	}
 	body = lipgloss.NewStyle().Width(m.w).Height(bodyH).MaxHeight(bodyH).Render(body)
 	screen := fitLines(lipgloss.JoinVertical(lipgloss.Left, header, body, footer), m.w, m.h)
@@ -351,6 +361,8 @@ func (m *Model) viewFooter() string {
 		left = m.versions.help(m)
 	case tabConsole:
 		left = m.console.help(m)
+	case tabMods:
+		left = m.mods.help(m)
 	}
 	right := helpBar("Tab", "onglet", "?", "aide", "q", "quitter")
 	if m.toast != "" {

@@ -74,6 +74,9 @@ var hints = []struct{ text, hint string }{
 	{"UnsupportedClassVersionError", "Java est trop ancien pour cette version de Minecraft."},
 	{"FAILED TO BIND TO PORT", "Le port est déjà utilisé : ce serveur est peut-être déjà lancé ailleurs."},
 	{"session.lock: already locked", "Ce monde est déjà ouvert par un autre serveur."},
+	{"Incompatible mods found", "Des mods ne vont pas ensemble : désactive le dernier ajouté dans l'onglet MODS."},
+	{"Mod resolution encountered an incompatible mod set", "Des mods ne vont pas ensemble : désactive le dernier ajouté dans l'onglet MODS."},
+	{"UnknownHostException", "Il faut internet pour le premier démarrage avec des mods."},
 	{"Could not reserve enough space", "Il n'y a pas assez de mémoire libre sur l'ordinateur."},
 }
 

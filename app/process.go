@@ -21,7 +21,14 @@ type Process struct {
 
 // Start launches the server in the background.
 func (s Server) Start() (*Process, error) {
-	cmd := exec.Command(JavaPath, "-Xmx1024M", "-Xms1024M", "-jar", "server.jar", "nogui")
+	args := []string{"-Xmx1024M", "-Xms1024M"}
+	if s.Fabric != "" {
+		// Without this property, Fabric downloads Minecraft again.
+		args = append(args, "-Dfabric.installer.server.gameJar=server.jar", "-jar", fabricJar, "nogui")
+	} else {
+		args = append(args, "-jar", "server.jar", "nogui")
+	}
+	cmd := exec.Command(JavaPath, args...)
 	cmd.Dir = s.Path
 
 	stdin, err := cmd.StdinPipe()
